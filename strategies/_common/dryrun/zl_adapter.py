@@ -116,6 +116,22 @@ def _load_futures_setup():
     return mod
 
 
+def apply_overrides(cfg: dict, overrides: dict) -> dict:
+    """以點路徑就地覆寫 config。路徑的每一段都必須已存在：拼錯參數名時要失敗，
+    否則會跑出一個「以為改了、其實用預設值」的格點。"""
+    for dotted, value in overrides.items():
+        node = cfg
+        parts = dotted.split(".")
+        for key in parts[:-1]:
+            if not isinstance(node, dict) or key not in node:
+                raise KeyError(f"config 沒有 {dotted!r}（缺 {key!r}）")
+            node = node[key]
+        if not isinstance(node, dict) or parts[-1] not in node:
+            raise KeyError(f"config 沒有 {dotted!r}")
+        node[parts[-1]] = value
+    return cfg
+
+
 class ZiplineSimRunner:
     """實作 executor.SimRunner。需要 TEJAPI_KEY、網路（TEJ 交易日曆）與 tquant_future bundle。"""
 
@@ -165,7 +181,10 @@ class ZiplineSimRunner:
         return str(np.datetime64(best, "s").astype("datetime64[D]"))
 
     def simulate(self, strategy_dir: Path, *, start: str, end: str, capital_base: float,
-                 params: L1Params, scenario: str) -> SimResult:
+                 params: L1Params, scenario: str,
+                 param_overrides: Optional[dict] = None) -> SimResult:
+        """``param_overrides``：以點路徑覆寫 config（例 ``{"params.lookback": 189}``），
+        供診斷網格逐點回測用；None 時與原行為完全相同。路徑不存在即丟 KeyError，不默默新增鍵。"""
         from zipline.api import set_benchmark, set_commission, set_slippage, symbol
         from zipline.finance.commission import PerContract
         from .. import runner as zl_runner
@@ -194,6 +213,7 @@ class ZiplineSimRunner:
         try:
             cfg = zl_runner.load_config(strategy_dir / "config.yaml")
             cfg["start"], cfg["end"], cfg["capital_base"] = start, end, float(capital_base)
+            apply_overrides(cfg, param_overrides or {})
             with tempfile.TemporaryDirectory(prefix="dryrun_cfg_") as td:
                 cfg_path = Path(td) / "config.yaml"
                 cfg_path.write_text(yaml.safe_dump(cfg), encoding="utf-8")
