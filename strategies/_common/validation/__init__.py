@@ -33,6 +33,7 @@ from .cpcv import (
     block_sharpes,
     combinatorial_purged_splits,
     n_cpcv_paths,
+    n_cpcv_splits,
     purged_kfold_splits,
 )
 from .online_fdr import (
@@ -75,6 +76,7 @@ __all__ = [
     "purged_kfold_splits",
     "combinatorial_purged_splits",
     "n_cpcv_paths",
+    "n_cpcv_splits",
     "block_sharpes",
     # pbo
     "pbo",
