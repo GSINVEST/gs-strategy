@@ -237,7 +237,7 @@ def audit_summary() -> dict:
         from strategies._common.validation.decision import audit_ledger
     except Exception as e:                                # noqa: BLE001
         return _unavailable(f"載入不了 decision 模組：{e!r}")
-    out = audit_ledger(records)
+    out = audit_ledger(records, repo_root=REPO)
     return {
         "available": True,
         "auditable": out["auditable"],
@@ -245,6 +245,7 @@ def audit_summary() -> dict:
         "n_selection_recomputed": out["n_selection_recomputed"],
         "problems": out["problems"][:20],
         "n_problems": len(out["problems"]),
+        "diagnostic_grids": out.get("diagnostic_grids", {}),
     }
 
 

@@ -72,6 +72,17 @@ def is_frozen_submission(path: str) -> bool:
     return path.startswith(SUBMITTED_DIR) and len(path) > len(SUBMITTED_DIR)
 
 
+def is_frozen_grid(path: str) -> bool:
+    """規則集 1.3 的診斷網格檔（strategies/<id>/diagnostic_grid*.yaml）：只准新增。
+
+    網格在第一個格點執行前登記，之後不得增刪格點或移動範圍（dg.no_peek_adjust）。
+    要改網格＝新增一份網格檔，舊網格照樣受 adoption_rule 約束。
+    """
+    parts = path.split("/")
+    return (len(parts) == 3 and parts[0] == "strategies"
+            and parts[2].startswith("diagnostic_grid") and parts[2].endswith(".yaml"))
+
+
 @dataclass
 class Violation:
     path: str
@@ -154,6 +165,19 @@ def check(rev_range: str | None = None, base: str = "HEAD") -> list[Violation]:
                 new_path, f"提交的 bundle 不可{kind}",
                 "核准時 bundle 的雜湊會被記進 ledger；事後改動就對不上。"
                 "要改就以新內容重新提交（新內容 = 新 submission、新 trial）。",
+            ))
+
+        # --- 診斷網格檔：只准新增（規則集 1.3 dg.no_peek_adjust）---------
+        if ((is_frozen_grid(old_path) or is_frozen_grid(new_path))
+                and status != "A"):
+            kind = {"M": "修改", "D": "刪除"}.get(status[0], f"變更（{status}）")
+            if status.startswith("R"):
+                kind = "改名"
+            violations.append(Violation(
+                new_path, f"診斷網格檔不可{kind}",
+                "網格在執行前登記，ledger 裡的格點記錄綁的是它的 sha256；看過結果後"
+                "改網格等於事後挑範圍。要換網格就新增一份 diagnostic_grid-<id>.yaml，"
+                "舊網格的格點照樣受 adoption_rule 約束。",
             ))
 
         # --- 登記檔：只准新增 -------------------------------------------

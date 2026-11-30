@@ -566,6 +566,12 @@ def audit_record(record: Mapping[str, Any]) -> list[str]:
     if block.get("backfill") is True:
         return _audit_backfill(record, block)
 
+    if block.get("grid_charge") is True:
+        # 規則集 1.3 diagnostic_grid：網格被採用或違規時，整個網格一次計入 N。
+        # 這裡只查結構；|G| 是否等於網格格點數要讀網格檔，在 audit_ledger(repo_root=...)。
+        from .diagnostic_grid import audit_grid_charge_shape
+        return audit_grid_charge_shape(record)
+
     if block.get("no_statistical_claim") is True:
         # L0 機械分診這類記錄不做任何統計宣稱，硬要附一份檢定處方反而是把
         # 「用程式比對了兩份檔案」包裝成統計判決。這裡只確認它確實沒有偷偷
@@ -658,13 +664,16 @@ def latest_by_trial_id(records: Sequence[Mapping[str, Any]]) -> list[Mapping[str
     return [records[k] if isinstance(k, int) else latest[k] for k in order]
 
 
-def audit_ledger(records: Sequence[Mapping[str, Any]]) -> dict:
+def audit_ledger(records: Sequence[Mapping[str, Any]], repo_root: Any = None) -> dict:
     """整份 ledger 的稽核報告，另附 N 記帳的重算。
 
     N 是 DSR 的分母，也是本專案最容易被悄悄低估的數字。這裡不信任任何人記在
     報告裡的 N，而是從 ledger 重算 ``purpose == selection`` 的筆數——同 ``trial_id``
     只算最後一筆，並檢查同 id 的 ``delta_n`` 沒有往下掉：追加一行較小的
     ``delta_n`` 不會被 append-only hook 擋下，卻會讓 N 變小。
+
+    給了 ``repo_root`` 時另外讀 repo 內的網格檔，執行規則集 1.3 diagnostic_grid 的
+    dg.* 與 adoption_rule 稽核（見 diagnostic_grid.py），結果另附在 ``diagnostic_grids``。
     """
     problems: list[str] = []
     seen_delta: dict[str, int] = {}
@@ -685,12 +694,19 @@ def audit_ledger(records: Sequence[Mapping[str, Any]]) -> dict:
         block = rec.get("stat_decision")
         if isinstance(block, Mapping):
             n_selection += int(block.get("delta_n", 0))
-    return {
-        "n_records": len(records),
-        "n_selection_recomputed": n_selection,
-        "problems": problems,
-        "auditable": not problems,
-    }
+    out: dict[str, Any] = {"n_records": len(records), "n_selection_recomputed": n_selection}
+    if repo_root is not None:
+        from pathlib import Path as _Path
+
+        from .diagnostic_grid import audit_grid_ledger, load_grids
+        grids, grid_file_problems = load_grids(_Path(repo_root))
+        grid_audit = audit_grid_ledger(records, grids)
+        problems.extend(grid_file_problems)
+        problems.extend(grid_audit["problems"])
+        out["diagnostic_grids"] = grid_audit["grids"]
+    out["problems"] = problems
+    out["auditable"] = not problems
+    return out
 
 
 __all__ = [
