@@ -1,9 +1,9 @@
 schema: stat-ruleset/1
 version: "1.3"
-status: draft   # 草案：未安裝。放在 rulesets/drafts/，decision.load_ruleset 與 webui 都讀不到。
+status: adopted_not_installed   # 已採用、未安裝。仍放在 rulesets/drafts/，decision.load_ruleset 與 webui 都讀不到；安裝見下方步驟。
 
 # ===========================================================================
-# 1.3 —— 草案（2026-11-30 起草，待使用者核准；未安裝）。
+# 1.3 —— 已採用、未安裝（2026-11-30 起草；同日使用者照草案採用，判斷值全數照列）。
 # 與 1.2 的差異（tests/test_stat_ruleset_13_draft.py 強制「其餘逐項相等」）：
 #   (A) 新增 diagnostic_grid 區塊：事前登記的參數網格 ΔN=0 的條件，以及
 #       「日後 selection 採用網格內任一非選用點 → N 追加整個網格大小」
@@ -12,7 +12,7 @@ status: draft   # 草案：未安裝。放在 rulesets/drafts/，decision.load_r
 #   (C) 新增 regime_labels 區塊：市場狀態標籤的事前宣告定義（只供診斷與揭露）。
 #   (D) thr.best_of_m 寫明 PBO 與 SPA 的候選集合不同；判準字串不變。
 #   (E) disclosure_required、additions 增列對應項目；decisions 改記本版提案。
-# 安裝步驟（核准後另開 PR）：移到 rulesets/、status 改 installed、decision.py／
+# 安裝步驟（另開 PR；須先完成 decisions.still_open 的兩項前置）：移到 rulesets/、status 改 installed、decision.py／
 # audit_ledger 實作 dg.* 檢查與網格採用的 N 追加；DEFAULT_RULESET_VERSION 不在本版變動。
 # ===========================================================================
 #
@@ -613,7 +613,7 @@ diagnostic_grid:
     任一 condition 不成立 → 該網格全部格點追溯改記 selection，N += |G|；
     網格結果不得再以 diagnostic 名義呈現。
   parameters:
-    status: proposed_2026-11-30   # 數字屬判斷值，核准前可調；安裝後調整須升版
+    status: adopted_2026-11-30   # 數字屬判斷值，調整須升版
     g_cap: 49          # 單一網格格點上限（例：7×7）。上限讓「被採用時 N += |G|」的代價有界
     min_values_per_axis: 3
     max_axes: 3
@@ -642,7 +642,7 @@ diagnostic_grid:
 # 不得當閘門條件——事後挑切法正是規範要防的事，所以切法在此事前宣告、全策略共用。
 # ---------------------------------------------------------------------------
 regime_labels:
-  status: proposed_2026-11-30
+  status: adopted_2026-11-30
   causal: true   # 每一天的標籤只用該日以前（含）的資料，不得用未來資料
   reference_series: 台指期近月連續合約日收盤（換月依 strategies/_common/futures_setup.py 的規則）
   axes:
@@ -804,8 +804,8 @@ additions:
 
 decisions:
   date: "2026-11-30"
-  by: 待使用者核准（本檔為草案）
-  proposed:
+  by: 使用者（照草案採用，含全部判斷值）
+  adopted:
     - (A) diagnostic_grid：事前登記、ΔN=0、選用點凍結且為內點、網格不得事後增刪；採用網格內非選用點時 N += |G|
     - (A) g_cap 49、每維至少 3 值、至多 3 維（判斷值）
     - (A) 參數高原沿用 quant-param-robustness 的鄰域定義（D6）

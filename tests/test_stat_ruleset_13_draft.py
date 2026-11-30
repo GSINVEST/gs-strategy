@@ -1,4 +1,4 @@
-"""stat-ruleset 1.3 草案的結構測試。
+"""stat-ruleset 1.3（已採用、未安裝）的結構測試。
 
 草案的宣稱是「1.3 = 1.2 + 標頭宣告的五項變更，其餘逐項相等，且沒有任何門檻被放寬」。
 這些測試把那句話變成機制：草案日後被手改時，凡是沒宣告的變動都會在這裡失敗。
@@ -31,7 +31,7 @@ def a():
 
 def test_draft_identity(b):
     assert b["schema"] == "stat-ruleset/1"
-    assert b["version"] == "1.3" and b["status"] == "draft"
+    assert b["version"] == "1.3" and b["status"] == "adopted_not_installed"
     assert b["revises"]["version"] == "1.2"
 
 
@@ -121,4 +121,10 @@ def test_disclosure_and_additions_are_supersets(a, b):
 
 def test_previous_decisions_preserved(a, b):
     assert b["previous_decisions"] == a["decisions"]
-    assert b["decisions"]["by"].startswith("待使用者核准")
+    d = b["decisions"]
+    assert d["date"] == "2026-11-30" and d["by"].startswith("使用者")
+    assert "adopted" in d and "proposed" not in d
+    assert b["diagnostic_grid"]["parameters"]["status"] == "adopted_2026-11-30"
+    assert b["regime_labels"]["status"] == "adopted_2026-11-30"
+    # 安裝前置仍未完成：採用不等於安裝
+    assert any("dg.*" in x for x in d["still_open"])
