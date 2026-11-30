@@ -10,7 +10,7 @@
   M20 三個產業子集與 M21 sector_neutral，並把 M11 的 baseline_m10 與 M10 視為同一設定不重複計。
 - 不計入：M16 walk-forward 三段（同一設定在子區間重算，沒有在設定之間做選擇）、
   M18／M19（在既有結果上做統計檢定）、2026-10 的 VVS 滑價實驗（成本模型診斷，結論是成本
-  假設而非策略設定）。這三項的歸類是判斷，列在 PR 供審閱。
+  假設而非策略設定）。這三項的歸類由研究端於 2026-11-30 確認（gs-strategy#100）。
 
 每筆記錄都是 stat_decision.backfill=true：只計 N，不夾帶任何檢定處方
 （decision._audit_backfill 強制）。冪等：已存在的 trial_id 會跳過。
