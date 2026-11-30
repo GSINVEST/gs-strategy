@@ -106,8 +106,9 @@ def spa_block_length(n_obs: int, holding_periods: int = 1) -> float:
 def check_spa_computed(candidates: np.ndarray | None, holding_periods: int = 1) -> CheckResult:
     """由閘門自己對候選矩陣跑 Hansen SPA，取 ``p_consistent``（Hansen 2005 建議值）。
 
-    候選矩陣與 PBO 用的是同一份：T×M，每欄是一個試過的候選設定的逐期淨報酬。
-    虛無假設為「沒有任何候選的期望淨報酬大於 0」（benchmark = 0，與
+    候選矩陣是 T×M：每欄是一個**實際競爭晉升**的候選策略的逐期淨報酬（受評策略必須在內）。
+    它不是 PBO 用的參數網格——那是同一策略的多組設定，拿來算 SPA 會讓弱的選用點搭網格
+    其他點的便車過關。虛無假設為「沒有任何候選的期望淨報酬大於 0」（benchmark = 0，與
     run_disposition_study.py／run_mtf_gate.py 的用法相同）。含 NaN／inf 的期數
     整列剔除並寫進 detail，不補 0：補 0 會改變報酬分佈，且閘門無從判斷缺值的原因。
 

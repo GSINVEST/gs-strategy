@@ -190,14 +190,14 @@ def test_all_green_with_self_declared_inputs_is_only_conditional(tmp_path):
     assert all(c.status == OK for c in rep.checks), [c.to_dict() for c in rep.checks if c.status != OK]
     assert rep.verdict == "conditional"
     declared = {c.name for c in rep.checks if c.self_declared}
-    # 有候選矩陣時 SPA 由閘門自算，不再屬於自行申報；剩下的是 --external。
-    assert declared == set(gate.EXTERNAL_CHECKS)
+    # _all_green 只給 PBO 的參數網格（candidates），沒給 spa_candidates：SPA 仍是自行申報。
+    assert declared == {"spa", *gate.EXTERNAL_CHECKS}
     assert all("自行申報" in c.detail for c in rep.checks if c.self_declared)
 
 
 def test_computed_checks_are_not_marked_self_declared(tmp_path):
     rep = _all_green(tmp_path)
-    assert not any(c.self_declared for c in rep.checks if c.name in {"sample", "dsr", "pbo", "cost_stress", "spa"})
+    assert not any(c.self_declared for c in rep.checks if c.name in {"sample", "dsr", "pbo", "cost_stress"})
 
 
 def test_verdict_eligible_requires_no_self_declared_check():

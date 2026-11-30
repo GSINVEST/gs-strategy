@@ -114,7 +114,7 @@ def _inputs(tmp_path, **kw):
         strategy_id="s1",
         returns=rng.normal(0.002, 0.01, 500),
         ledger=_ledger(tmp_path),
-        candidates=_skilled(),
+        spa_candidates=_skilled(),
         stress_returns=np.full(300, 0.001),
         spa_p=None,
         external={n: 0 for n in gate.EXTERNAL_CHECKS},
@@ -133,7 +133,7 @@ def test_gate_computes_spa_from_candidates(tmp_path):
 
 
 def test_gate_junk_candidates_block_despite_declared_p(tmp_path):
-    rep = gate.evaluate(_inputs(tmp_path, candidates=_junk(), spa_p=0.01))
+    rep = gate.evaluate(_inputs(tmp_path, spa_candidates=_junk(), spa_p=0.01))
     assert _spa(rep).status == BLOCKED and rep.verdict == "blocked"
 
 
@@ -166,3 +166,31 @@ def test_invalid_holding_period_is_unavailable():
 def test_gate_passes_holding_periods_through(tmp_path):
     spa = _spa(gate.evaluate(_inputs(tmp_path, holding_periods=25)))
     assert "持有期 25" in spa.detail
+
+
+# --- PBO 的參數網格與 SPA 的競爭候選必須分開 ---------------------------------
+
+def test_pbo_grid_alone_never_feeds_spa(tmp_path):
+    # 只給參數網格（candidates）時，SPA 不得拿它來算：沒有 spa_candidates、也沒申報 → unavailable。
+    rep = gate.evaluate(_inputs(tmp_path, candidates=_skilled(), spa_candidates=None, spa_p=None))
+    assert _spa(rep).status == UNAVAILABLE
+    assert next(c for c in rep.checks if c.name == "pbo").status != UNAVAILABLE
+
+
+def test_strong_grid_neighbour_cannot_carry_spa(tmp_path):
+    # 網格裡有一欄很強（_skilled 第 0 欄），但實際競爭者是一池爛策略：SPA 依競爭者判定為 blocked。
+    rep = gate.evaluate(_inputs(tmp_path, candidates=_skilled(), spa_candidates=_junk()))
+    assert _spa(rep).status == BLOCKED
+
+
+def test_spa_falls_back_to_declared_when_only_grid_given(tmp_path):
+    rep = gate.evaluate(_inputs(tmp_path, candidates=_skilled(), spa_candidates=None, spa_p=0.01))
+    spa = _spa(rep)
+    assert spa.status == OK and spa.self_declared
+
+
+def test_report_binds_spa_candidates_digest(tmp_path):
+    a = gate.evaluate(_inputs(tmp_path)).inputs_sha256
+    b = gate.evaluate(_inputs(tmp_path, spa_candidates=_junk())).inputs_sha256
+    assert a["spa_candidates"] and a["spa_candidates"] != b["spa_candidates"]
+    assert a["candidates"] is None and b["candidates"] is None
