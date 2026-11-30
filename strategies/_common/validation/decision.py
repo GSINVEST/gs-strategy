@@ -563,6 +563,9 @@ def audit_record(record: Mapping[str, Any]) -> list[str]:
     if not isinstance(block, Mapping):
         return [f"{record.get('trial_id', '?')}：沒有 stat_decision 區塊，無法回溯。"]
 
+    if block.get("backfill") is True:
+        return _audit_backfill(record, block)
+
     if block.get("no_statistical_claim") is True:
         # L0 機械分診這類記錄不做任何統計宣稱，硬要附一份檢定處方反而是把
         # 「用程式比對了兩份檔案」包裝成統計判決。這裡只確認它確實沒有偷偷
@@ -601,6 +604,37 @@ def audit_record(record: Mapping[str, Any]) -> list[str]:
             )
     if block.get("rule_id") is None:
         problems.append(f"{tid}：stat_decision 缺 rule_id，無法確認用的是哪條規則。")
+    return problems
+
+
+def _audit_backfill(record: Mapping[str, Any], block: Mapping[str, Any]) -> list[str]:
+    """補記的歷史 selection trial：只計入 N，不做任何統計宣稱。
+
+    這類記錄存在的理由是「當年跑過、看過績效、但沒進 ledger」的試驗。它們當時
+    沒宣告 estimand、n_eff、自相關等事實，事後用估計值把 decision_path 補齊，等於
+    編造一份從未執行過的檢定處方。所以補記只允許做一件事：**讓 N 變大**。
+    因此要求：
+    - 必須是 selection、delta_n 恰為 1（補記不能拿來把 N 變小或變成 0）；
+    - 不得是可被選用的試驗，也不得夾帶任何檢定處方欄位；
+    - 必須寫明憑據（basis）與可追查的出處（evidence_refs）。
+    """
+    tid = record.get("trial_id", "?")
+    problems: list[str] = []
+    if block.get("purpose") != "selection" or record.get("purpose", "selection") != "selection":
+        problems.append(f"{tid}：補記只能是 selection——補記的唯一用途是把漏記的嘗試計入 N。")
+    if block.get("delta_n") != 1:
+        problems.append(f"{tid}：補記的 delta_n 必須為 1（記載為 {block.get('delta_n')!r}）。")
+    if block.get("may_be_selected") is not False:
+        problems.append(f"{tid}：補記必須標 may_be_selected=false——事後補的紀錄不能當成可選用的試驗。")
+    claimed = [k for k in ("decision_path", "rule_id", "threshold", "primary_test", "max_verdict")
+               if block.get(k) not in (None, "無")]
+    if claimed:
+        problems.append(f"{tid}：補記不得夾帶檢定處方欄位 {claimed}——當年沒宣告的事實不能事後補。")
+    if not block.get("basis"):
+        problems.append(f"{tid}：補記沒寫 basis，無法說明為何認定這是一次 selection。")
+    refs = block.get("evidence_refs")
+    if not (isinstance(refs, Sequence) and not isinstance(refs, str) and refs):
+        problems.append(f"{tid}：補記缺 evidence_refs（commit 或文件出處），無法追查。")
     return problems
 
 
