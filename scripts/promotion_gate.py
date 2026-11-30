@@ -49,7 +49,10 @@ def _build_parser() -> argparse.ArgumentParser:
     ev.add_argument("--perf", type=Path, required=True)
     ev.add_argument("--candidates", type=Path)
     ev.add_argument("--stress", type=Path)
-    ev.add_argument("--spa-p", type=float)
+    ev.add_argument("--spa-p", type=float,
+                    help="自行申報的 SPA p 值；有 --candidates 時閘門自算 SPA，此值只供比對、不採用")
+    ev.add_argument("--holding-periods", type=int, default=1,
+                    help="策略持有期（期數），決定 SPA bootstrap 區塊長 max(持有期, sqrt(T))")
     ev.add_argument("--external", action="append", default=[])
     ev.add_argument("--ledger", type=Path, default=LEDGER)
     ev.add_argument("--registry", type=Path, default=REGISTRY)
@@ -86,6 +89,7 @@ def main(argv: list[str] | None = None) -> int:
                             if args.candidates else None),
                 stress_returns=_returns(args.stress) if args.stress else None,
                 spa_p=args.spa_p,
+                holding_periods=args.holding_periods,
                 external=_external(args.external),
             )
             report = evaluate(inputs)

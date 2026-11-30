@@ -17,6 +17,8 @@ def test_thresholds_are_pinned():
     assert rules.N_OK == 250
     assert rules.N_PROVISIONAL == 50
     assert rules.SPA_ALPHA == 0.05
+    assert rules.SPA_N_BOOT == 5000      # 規則集 bootstrap_spec.n_resamples_min
+    assert rules.SPA_SEED == 0
 
 
 def test_check_result_rejects_unknown_status():
@@ -188,13 +190,14 @@ def test_all_green_with_self_declared_inputs_is_only_conditional(tmp_path):
     assert all(c.status == OK for c in rep.checks), [c.to_dict() for c in rep.checks if c.status != OK]
     assert rep.verdict == "conditional"
     declared = {c.name for c in rep.checks if c.self_declared}
-    assert declared == {"spa", *gate.EXTERNAL_CHECKS}
+    # 有候選矩陣時 SPA 由閘門自算，不再屬於自行申報；剩下的是 --external。
+    assert declared == set(gate.EXTERNAL_CHECKS)
     assert all("自行申報" in c.detail for c in rep.checks if c.self_declared)
 
 
 def test_computed_checks_are_not_marked_self_declared(tmp_path):
     rep = _all_green(tmp_path)
-    assert not any(c.self_declared for c in rep.checks if c.name in {"sample", "dsr", "pbo", "cost_stress"})
+    assert not any(c.self_declared for c in rep.checks if c.name in {"sample", "dsr", "pbo", "cost_stress", "spa"})
 
 
 def test_verdict_eligible_requires_no_self_declared_check():

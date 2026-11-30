@@ -32,7 +32,8 @@ class GateInputs:
     ledger: Path
     candidates: np.ndarray | None = None
     stress_returns: Sequence[float] | None = None
-    spa_p: float | None = None
+    spa_p: float | None = None    # 只在無法由 candidates 自算 SPA 時採用（自行申報）
+    holding_periods: int = 1      # 策略持有期（期數），決定 SPA bootstrap 的區塊長
     external: Mapping[str, int | None] = field(default_factory=dict)
 
 
@@ -44,7 +45,8 @@ def evaluate(inputs: GateInputs) -> GateReport:
         checks.check_dsr(inputs.returns, n_trials),
         checks.check_pbo(inputs.candidates),
         checks.check_cost_stress(inputs.stress_returns),
-        checks.check_spa(inputs.spa_p),
+        # 有候選矩陣就由閘門自算 SPA；算不出來才退回 spa_p（自行申報）。
+        checks.resolve_spa(inputs.candidates, inputs.spa_p, inputs.holding_periods),
     ]
     for name in EXTERNAL_CHECKS:
         results.append(checks.check_external(name, inputs.external.get(name)))

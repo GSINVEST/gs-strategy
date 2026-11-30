@@ -396,10 +396,11 @@ multiplicity:
         - Deflated Sharpe Ratio，N 讀 ledger 的 selection trial 數
         - 跨 M 個策略另做 Hansen SPA（或 White Reality Check）
         - 需要逐一指認哪些勝出時用 Romano-Wolf StepM
-      impl: strategies/_common/validation/{sharpe,pbo}.py（DSR / PBO 在 main 上）
+      impl: strategies/_common/validation/{sharpe,pbo,reality_check}.py
       impl_status: >
-        SPA / Reality Check 那一腿在 reality_check.py，目前只存在於未合併的
-        dev/pv-mtf-mdd-disposition。在它落地之前 best_of_M 只能做到 DSR + PBO。
+        DSR、PBO、SPA／Reality Check／StepM 三腿都在 main。晉升閘門
+        （strategies/_common/promotion）有候選矩陣時自算 Hansen SPA p_consistent，
+        沒有時才退回自行申報的 p 值。本段只是實作狀態註記，不改任何判準。
       cite: Bailey & López de Prado (2014)；規範 §一 關卡四、§二
 
   no_preregistration_penalty:
