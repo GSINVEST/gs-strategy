@@ -1,0 +1,20 @@
+schema: diagnostic-grid/1
+grid_id: tsmom_tx_mtx-g1
+strategy: tsmom_tx_mtx
+registered_at: "2026-11-30T05:23:51+00:00"
+ruleset_version: "1.3"
+window: full            # 沿用 config.yaml 的 start～end（樣本內），不讀封存窗
+axes:
+  # 鍵名＝config.yaml 的 params.<name>；strategy.py 以 p.get("lookback") 等讀取
+  params.lookback: [126, 189, 252, 315, 378]   # 6、9、12、15、18 個月
+  params.vol_com: [30, 45, 60, 75, 90]         # EWMA 波動的 center-of-mass（日）
+selected_point:
+  params.lookback: 252
+  params.vol_com: 60
+note: >
+  選用點為 config.yaml 現值（古典 12-1 TSMOM 規格，自 1412a97 建立後未變更，見 gs-strategy#100）。
+  選這兩維：lookback 決定訊號的時間尺度，vol_com 決定部位縮放的反應速度，兩者都會改變交易點位。
+  不掃 target_vol：它近似線性地縮放報酬與波動，對 Sharpe 幾乎沒有影響，掃了只是浪費格點。
+  skip 固定 21（12-1 的定義本身）。共 25 點。
+  本網格為 diagnostic（規則集 1.3）：結果只用於參數高原與 PBO，不得據以改參數；
+  若日後 selection 採用任一非選用點，N 追加 25。
