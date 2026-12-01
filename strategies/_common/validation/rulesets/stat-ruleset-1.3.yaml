@@ -1,10 +1,10 @@
 schema: stat-ruleset/1
 version: "1.3"
-status: adopted_not_installed   # 已採用、未安裝。仍放在 rulesets/drafts/，decision.load_ruleset 與 webui 都讀不到；安裝見下方步驟。
+status: installed   # 2026-12-01 安裝。decision.load_ruleset("1.3") 可載入；DEFAULT_RULESET_VERSION 仍為 1.1。
 
 # ===========================================================================
-# 1.3 —— 已採用、未安裝（2026-11-30 起草；同日使用者照草案採用，判斷值全數照列）。
-# 與 1.2 的差異（tests/test_stat_ruleset_13_draft.py 強制「其餘逐項相等」）：
+# 1.3 —— 已安裝（2026-11-30 起草並由使用者照草案採用，判斷值全數照列；2026-12-01 安裝）。
+# 與 1.2 的差異（tests/test_stat_ruleset_13.py 強制「其餘逐項相等」）：
 #   (A) 新增 diagnostic_grid 區塊：事前登記的參數網格 ΔN=0 的條件，以及
 #       「日後 selection 採用網格內任一非選用點 → N 追加整個網格大小」
 #       （live-strategy-graph.md §5 要求此規則 MUST 與規則集一起修訂）。
@@ -12,8 +12,9 @@ status: adopted_not_installed   # 已採用、未安裝。仍放在 rulesets/dra
 #   (C) 新增 regime_labels 區塊：市場狀態標籤的事前宣告定義（只供診斷與揭露）。
 #   (D) thr.best_of_m 寫明 PBO 與 SPA 的候選集合不同；判準字串不變。
 #   (E) disclosure_required、additions 增列對應項目；decisions 改記本版提案。
-# 安裝步驟（另開 PR；須先完成 decisions.still_open 的兩項前置）：移到 rulesets/、status 改 installed、decision.py／
-# audit_ledger 實作 dg.* 檢查與網格採用的 N 追加；DEFAULT_RULESET_VERSION 不在本版變動。
+# 實作：diagnostic_grid 的 dg.* 與 adoption_rule 在 validation/diagnostic_grid.py（audit_ledger(repo_root=...)、
+# scripts/check_diagnostic_grids.py、append-only hook 凍結網格檔）；逐點執行在 scripts/run_diagnostic_grid.py。
+# 本版要用須明確傳 version="1.3"；DEFAULT_RULESET_VERSION 不在本版變動（維持 1.1）。
 # ===========================================================================
 #
 # 以下為 1.2 原有標頭，保留以利對照。
@@ -813,9 +814,14 @@ decisions:
     - (D) best_of_M：PBO 候選＝參數網格／變體，SPA 候選＝實際競爭的 M 個策略
   not_adopted:
     - 報酬集中度不列入閘門（D4）：先在工作台顯示並揭露，累積多支策略的分佈後再議
+  installed: "2026-12-01"
+  installation_prerequisites_done:
+    - 參數來源查證與漏記試驗補記 21 筆、N 2 → 23（gs-strategy#100）
+    - dg.* 機制檢查與 adoption_rule 的 ledger 稽核（gs-strategy#101）
+    - 網格登記：tsmom_tx_mtx-g1／vgrsi_tx-g1／cubic_momentum_tx-g1（gs-strategy#102）
+    - 逐點執行工具（gs-strategy#103）；selection 記錄帶 strategy／params（gs-strategy#105）
   still_open:
-    - 安裝前須實作 dg.* 機制檢查與 adoption_rule 的 ledger 稽核（decision.py／audit_ledger），否則 ΔN=0 只靠自覺
-    - 4 支台指期策略現行參數的來源（論文原值或曾調參）需先查證並補記 ledger，再登記網格
+    - 構想卡與策略提交寫入的 selection 記錄尚不帶參數；採用判定以策略 id 配對，換 id 複製可繞過（待內容指紋）
     - 1.2 的 decisions（2026-11-05）沿用，未變動
 
 # 1.2 的決策紀錄（沿用，保留原文）

@@ -1,11 +1,13 @@
-"""stat-ruleset 1.3（已採用、未安裝）的結構測試。
+"""stat-ruleset 1.3（已安裝）的測試。
 
-草案的宣稱是「1.3 = 1.2 + 標頭宣告的五項變更，其餘逐項相等，且沒有任何門檻被放寬」。
-這些測試把那句話變成機制：草案日後被手改時，凡是沒宣告的變動都會在這裡失敗。
+1.3 的宣稱是「1.3 = 1.2 + 標頭宣告的五項變更，其餘逐項相等，且沒有任何門檻被放寬」。
+這些測試把那句話變成機制：日後被手改時，凡是沒宣告的變動都會在這裡失敗。
 
-另外兩件事必須成立，否則草案會被誤當成現行規則：
-- 放在 rulesets/drafts/，decision.load_ruleset("1.3") 找不到它；
-- webui 的規則集面板（讀 rulesets/ 目錄裡版本最新的檔）仍顯示 1.2。
+安裝後另外必須成立：
+- decision.load_ruleset("1.3") 可載入，且對同一組事實推導出與 1.2 相同的處方
+  （1.3 只增加 diagnostic_grid／regime_labels 與說明欄位，不改任何槽位）；
+- DEFAULT_RULESET_VERSION 不因安裝而變動；
+- webui 的規則集面板（讀 rulesets/ 目錄裡版本最新的檔）顯示 1.3。
 """
 from __future__ import annotations
 
@@ -14,14 +16,15 @@ from pathlib import Path
 import pytest
 import yaml
 
-from strategies._common.validation.decision import RULESET_DIR, RulesetError, load_ruleset
+from strategies._common.validation import decision as dec
+from strategies._common.validation.decision import RULESET_DIR, Facts, load_ruleset, resolve
 
-DRAFT = RULESET_DIR / "drafts" / "stat-ruleset-1.3.yaml"
+INSTALLED = RULESET_DIR / "stat-ruleset-1.3.yaml"
 
 
 @pytest.fixture(scope="module")
 def b():
-    return yaml.safe_load(DRAFT.read_text(encoding="utf-8"))
+    return load_ruleset("1.3")
 
 
 @pytest.fixture(scope="module")
@@ -29,21 +32,48 @@ def a():
     return load_ruleset("1.2")
 
 
-def test_draft_identity(b):
+def test_identity(b):
     assert b["schema"] == "stat-ruleset/1"
-    assert b["version"] == "1.3" and b["status"] == "adopted_not_installed"
+    assert b["version"] == "1.3" and b["status"] == "installed"
     assert b["revises"]["version"] == "1.2"
+    assert INSTALLED.is_file() and not (RULESET_DIR / "drafts").exists()
 
 
-def test_draft_is_not_loadable_as_current_ruleset():
-    with pytest.raises(RulesetError):
-        load_ruleset("1.3")
+def test_default_version_unchanged_by_install():
+    assert dec.DEFAULT_RULESET_VERSION == "1.1"
 
 
-def test_webui_still_shows_installed_ruleset():
+def test_webui_shows_13():
     from quant_crawler.webui import stat_tree
-    assert stat_tree.ruleset_summary()["version"] == "1.2"
-    assert not list(Path(RULESET_DIR).glob("stat-ruleset-1.3*.yaml"))
+    assert stat_tree.ruleset_summary()["version"] == "1.3"
+
+
+def _facts(**kw):
+    base = dict(estimand="sharpe", design="one_sample", overlap="none", autocorr="no", normal="no",
+                family="bounded_multiple", purpose="selection", n_eff=1200, n_trials=20, window="full")
+    base.update(kw)
+    return Facts(**base)
+
+
+@pytest.mark.parametrize("kw", [
+    {},
+    {"family": "best_of_M"},
+    {"family": "open_mining"},
+    {"family": "single_preregistered", "n_trials": 1},
+    {"purpose": "diagnostic"},
+    {"window": "lockbox", "n_trials": 7},
+    {"autocorr": "yes", "normal": "yes"},
+])
+def test_resolver_gives_same_prescription_as_12(kw):
+    """1.3 不改任何槽位：同一組事實在 1.2 與 1.3 必須推導出同樣的檢定、門檻與 ΔN。
+
+    rule_id 本身帶版本號（sr<版本>-<槽位雜湊>，版本是槽位之一），所以兩版的 rule_id 必然不同；
+    這是設計（舊判決依舊版規則成立），比較的是處方的實質內容。
+    """
+    p12, p13 = resolve(_facts(**kw), version="1.2"), resolve(_facts(**kw), version="1.3")
+    for attr in ("primary_test", "se_correction", "threshold", "delta_n", "may_be_selected"):
+        assert getattr(p12, attr) == getattr(p13, attr), attr
+    assert p13.ruleset_version == "1.3" and p13.rule_id.startswith("sr1.3-")
 
 
 def test_declared_unchanged_sections_are_identical(a, b):
@@ -126,5 +156,7 @@ def test_previous_decisions_preserved(a, b):
     assert "adopted" in d and "proposed" not in d
     assert b["diagnostic_grid"]["parameters"]["status"] == "adopted_2026-11-30"
     assert b["regime_labels"]["status"] == "adopted_2026-11-30"
-    # 安裝前置仍未完成：採用不等於安裝
-    assert any("dg.*" in x for x in d["still_open"])
+    assert d["installed"] == "2026-12-01"
+    done = " ".join(d["installation_prerequisites_done"])
+    for pr in ("#100", "#101", "#102", "#103", "#105"):
+        assert pr in done, pr
