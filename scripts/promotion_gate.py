@@ -47,9 +47,15 @@ def _build_parser() -> argparse.ArgumentParser:
     ev.add_argument("--strategy-dir", type=Path, required=True)
     ev.add_argument("--strategy-id", required=True)
     ev.add_argument("--perf", type=Path, required=True)
-    ev.add_argument("--candidates", type=Path)
+    ev.add_argument("--candidates", type=Path,
+                    help="PBO 用：同一策略多組參數設定的報酬（T×N parquet）")
+    ev.add_argument("--spa-candidates", type=Path,
+                    help="SPA 用：實際競爭晉升的 M 個候選策略的淨報酬（T×M parquet，受評策略須在內）")
     ev.add_argument("--stress", type=Path)
-    ev.add_argument("--spa-p", type=float)
+    ev.add_argument("--spa-p", type=float,
+                    help="自行申報的 SPA p 值；有 --spa-candidates 時閘門自算 SPA，此值只供比對、不採用")
+    ev.add_argument("--holding-periods", type=int, default=1,
+                    help="策略持有期（期數），決定 SPA bootstrap 區塊長 max(持有期, sqrt(T))")
     ev.add_argument("--external", action="append", default=[])
     ev.add_argument("--ledger", type=Path, default=LEDGER)
     ev.add_argument("--registry", type=Path, default=REGISTRY)
@@ -85,7 +91,10 @@ def main(argv: list[str] | None = None) -> int:
                 candidates=(pd.read_parquet(args.candidates).to_numpy(dtype=float)
                             if args.candidates else None),
                 stress_returns=_returns(args.stress) if args.stress else None,
+                spa_candidates=(pd.read_parquet(args.spa_candidates).to_numpy(dtype=float)
+                                if args.spa_candidates else None),
                 spa_p=args.spa_p,
+                holding_periods=args.holding_periods,
                 external=_external(args.external),
             )
             report = evaluate(inputs)

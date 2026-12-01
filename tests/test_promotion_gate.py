@@ -17,6 +17,8 @@ def test_thresholds_are_pinned():
     assert rules.N_OK == 250
     assert rules.N_PROVISIONAL == 50
     assert rules.SPA_ALPHA == 0.05
+    assert rules.SPA_N_BOOT == 5000      # 規則集 bootstrap_spec.n_resamples_min
+    assert rules.SPA_SEED == 0
 
 
 def test_check_result_rejects_unknown_status():
@@ -188,6 +190,7 @@ def test_all_green_with_self_declared_inputs_is_only_conditional(tmp_path):
     assert all(c.status == OK for c in rep.checks), [c.to_dict() for c in rep.checks if c.status != OK]
     assert rep.verdict == "conditional"
     declared = {c.name for c in rep.checks if c.self_declared}
+    # _all_green 只給 PBO 的參數網格（candidates），沒給 spa_candidates：SPA 仍是自行申報。
     assert declared == {"spa", *gate.EXTERNAL_CHECKS}
     assert all("自行申報" in c.detail for c in rep.checks if c.self_declared)
 

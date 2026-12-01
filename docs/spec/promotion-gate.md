@@ -26,10 +26,12 @@
 | DSR | > 0.95（`n_trials=1` 時只給 `provisional`，因為沒有 deflate） |
 | PBO | < 0.5（至少 2 個候選設定，T×N） |
 | 成本乘二後總報酬 | > 0 |
-| SPA | p < 0.05（p 值由外部提供，D1 不計算） |
+| SPA | p < 0.05（有 `--spa-candidates` 時由閘門自算 `p_consistent`；否則才用自行申報的 `--spa-p`，見 §7） |
 | 外部檢查 | 見 §4 |
 
 改動任何門檻必須同步改 `tests/test_promotion_gate.py::test_thresholds_are_pinned`，並在 PR 說明理由。
+
+`RULES_VERSION` 為 `2`：自 2 起 SPA 可由閘門自算（版本 1 只收自行申報的 p 值）。報告帶有 `rules_version`，可據此分辨舊報告的 SPA 是不是閘門算的。
 
 ## 3. n_trials
 
@@ -67,22 +69,33 @@ append-only JSONL，一行一筆事件，只追加不改不刪。共同欄位：
 ```bash
 python scripts/promotion_gate.py evaluate --strategy-dir strategies/X --strategy-id X --perf perf.parquet \
   --lineage-id L1 --branch main --framework-version zipline-tej@abc --data-snapshot 2026-10-30 \
-  --cost-model-version L1-v0 --stress stress.parquet --external param_robustness=0
+  --cost-model-version L1-v0 --stress stress.parquet --candidates grid.parquet --spa-candidates rivals.parquet \
+  --holding-periods 1 --external param_robustness=0
 GS_PROMOTERS=kevin python scripts/promotion_gate.py promote --strategy-dir strategies/X --strategy-id X --by kevin [--note "..."]
 ```
 
 結束碼：0 成功、2 被拒（`PromotionError`）、3 輸入錯誤。`--perf`／`--stress` 為含 `returns` 欄的 parquet；`--candidates` 為 T×N 的 parquet。
 
-## 7. 餵入 SPA p 值的注意事項
+## 7. SPA：閘門自算與自行申報
 
-`--spa-p` 的數值由外部提供。`reality_check.hansens_spa()` 回傳 `p_lower`／`p_consistent`／`p_upper` 三個值，**不得挑最小的 `p_lower`**：合成資料實測（500 筆、1 個弱正報酬候選＋40 個明顯虧損候選）`p_lower=0.047`（會通過 0.05）但 `p_consistent=0.135`、`p_upper=0.784`。Hansen 建議用 `p_consistent`；`p_upper` 最保守。**決定：一律用 `p_consistent`**（Hansen 2005 的建議值）。`p_upper` 在候選池混有很多爛策略時會被推到接近 1（上例 0.784），使閘門幾乎永遠擋下，失去鑑別力；`p_lower` 太寬鬆。門檻只准收緊，所以不得改用 `p_lower`。
+**取值順序：閘門自算 > 自行申報 > `unavailable`**（`checks.resolve_spa`）。
+
+- **兩種候選矩陣不可混用**：
+  - `--candidates`（PBO）：**同一策略的多組參數設定**（T×N），回答「依樣本內挑最佳是否會過擬合」。
+  - `--spa-candidates`（SPA）：**實際競爭晉升的 M 個候選策略**（T×M，受評策略必須在內），回答「從這 M 個裡挑出的最好者是不是運氣」。
+  - 參數網格不得當 SPA 候選：網格只要有任何一點報酬 > 0，SPA 就可能通過，即使受評的選用點很弱——這是放寬，違反「門檻只准收緊」。閘門因此只讀 `--spa-candidates` 計算 SPA，`--candidates` 只用於 PBO。
+- **自算**：有 `--spa-candidates` 時，閘門呼叫 `reality_check.hansens_spa()`，取 `p_consistent`。虛無假設是「沒有任何候選的期望淨報酬大於 0」（benchmark = 0，與 `scripts/run_disposition_study.py`、`run_mtf_gate.py` 相同）。含 NaN／inf 的期數整列剔除並寫進 `detail`，不補 0。bootstrap 依統計檢定規則集 `bootstrap_spec`：stationary、`n_boot = 5000`（`n_resamples_min`）、平均區塊長 `max(holding_periods, sqrt(T))`（`--holding-periods`，預設 1）、固定 `seed = 0`，同一組輸入必得同一個 p 值。自算結果 `self_declared: false`。
+- **同時給了 `--spa-p`**：只寫進 `detail` 供比對，**不採用**，不論它比自算寬或嚴。手填 0.01 不能把沒有優勢的候選池洗成通過。
+- **退回自行申報**：沒有 `--spa-candidates`，或候選矩陣剔除缺值後少於 20 期（`reality_check.MIN_OBS`）時，才採用 `--spa-p`，並標 `self_declared: true`；候選矩陣有給但算不出來時，`detail` 會寫明原因。
+
+自行申報時的注意事項：`reality_check.hansens_spa()` 回傳 `p_lower`／`p_consistent`／`p_upper` 三個值，**不得挑最小的 `p_lower`**：合成資料實測（500 筆、1 個弱正報酬候選＋40 個明顯虧損候選）`p_lower=0.047`（會通過 0.05）但 `p_consistent=0.135`、`p_upper=0.784`。Hansen 建議用 `p_consistent`；`p_upper` 最保守。**決定：一律用 `p_consistent`**（Hansen 2005 的建議值）。`p_upper` 在候選池混有很多爛策略時會被推到接近 1（上例 0.784），使閘門幾乎永遠擋下，失去鑑別力；`p_lower` 太寬鬆。門檻只准收緊，所以不得改用 `p_lower`。
 
 ## 8. 信任邊界與已知限制
 
 **閘門只重算它收到的東西，不驗證來源。** 因此：
 
-- `--spa-p` 與 `--external name=code` 是呼叫者手填的數字。這兩類檢查在報告中標記 `self_declared: true`，`detail` 註明「自行申報，閘門未驗證來源」。**只要有任何自行申報的檢查，判定最多 `conditional`**（有 `blocked` 時仍是 `blocked`）；也就是說經 CLI 走完整流程的策略一律需要人工簽註才能晉升。
-- 報酬序列、候選矩陣、成本壓力序列由呼叫者提供。報告的 `inputs_sha256` 記錄這三份陣列的雜湊，讓後人能比對「這份報告是用哪組數字算的」；**它不證明這些數字真的來自該策略的回測**。
+- `--external name=code` 是呼叫者手填的數字；`--spa-p` 只在閘門無法自算 SPA 時才採用（§7），採用時同樣屬於手填。這兩類檢查在報告中標記 `self_declared: true`，`detail` 註明「自行申報，閘門未驗證來源」。**只要有任何自行申報的檢查，判定最多 `conditional`**（有 `blocked` 時仍是 `blocked`）；也就是說經 CLI 走完整流程的策略一律需要人工簽註才能晉升。
+- 報酬序列、候選矩陣、成本壓力序列由呼叫者提供。閘門自算 SPA 只代表「p 值確實由這份候選矩陣算出」，**不代表 `--spa-candidates` 涵蓋了實際競爭的全部候選，也無法確認受評策略就在其中**；漏放候選會讓 SPA 偏寬鬆。報告的 `inputs_sha256` 記錄這三份陣列的雜湊，讓後人能比對「這份報告是用哪組數字算的」；**它不證明這些數字真的來自該策略的回測**。
 - `--by` 是自報身分，registry 的 append-only 只是慣例（程式不改不刪，但檔案本身人人可寫）。**真正的控制是對 `log/promotions.jsonl` 的 PR 審查**：晉升事件必須經過有權限者審查才能進 main。`GS_PROMOTERS` 只是第一道防線。
 
 ### 反覆篩選
