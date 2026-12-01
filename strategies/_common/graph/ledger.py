@@ -156,6 +156,15 @@ class SelectionLedger:
                 'graph_ref': {'graph_hash': graph_hash, 'snapshot': snapshot},
                 'stat_decision': stat,
             }
+            # 規則集 1.3 adoption_rule：記下這次實際用到的策略參數（params.<name>），
+            # 稽核才能判斷是否採用了診斷網格的非選用點。判定不了就不寫，讓稽核 fail-closed。
+            from strategies._common.selection_params import snapshot_for_graph_run
+            root = Path(context.services.get('root', self.path.parent.parent))
+            strategy, params = snapshot_for_graph_run(snapshot, getattr(context, 'backtest_inputs', None), root)
+            if strategy:
+                record['strategy'] = strategy
+            if params is not None:
+                record['params'] = params
             # Persist the immutable configuration before the append-only reference.
             from .service import write_json
             root = Path(context.services.get('root', self.path.parent))
