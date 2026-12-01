@@ -5,7 +5,7 @@ numpy/pandas. Replaces the closed-source ``mlfinlab`` CPCV. Consumes only an
 index of observation times; knows nothing about zipline.
 
 When CPCV is *not* evidence: a strategy with no parameters fitted on the
-training groups never uses them, so a "test path" Sharpe is just the Sharpe of
+training groups never uses them, so a split's test Sharpe is just the Sharpe of
 the k test groups. The C(N, k) splits share groups -- each group sits in
 C(N-1, k-1) of them -- so the median over splits is close to the full-sample
 Sharpe and the spread across splits understates sampling error. For such
@@ -56,13 +56,14 @@ def combinatorial_purged_splits(
 ) -> Iterator[tuple[np.ndarray, np.ndarray]]:
     """Full CPCV: choose ``n_test_groups`` of ``n_groups`` as the test set.
 
-    Produces ``C(n_groups, n_test_groups)`` train/test paths, the basis for a
+    Yields ``C(n_groups, n_test_groups)`` train/test *splits*
+    (:func:`n_cpcv_splits`). Stitching their test-group forecasts together
+    gives :func:`n_cpcv_paths` complete backtest paths -- the basis for a
     distribution of OOS Sharpes (feed into PBO / DSR) rather than a single
     point estimate. Only meaningful when something is *fitted or selected* on
     the training indices; see the module docstring.
     """
-    if n_test_groups >= n_groups:
-        raise ValueError("n_test_groups must be < n_groups")
+    _check_cpcv_shape(n_groups, n_test_groups)
     idx = _as_int_index(n_samples)
     groups = np.array_split(idx, n_groups)
     embargo = int(n_samples * embargo_pct)
@@ -76,10 +77,39 @@ def combinatorial_purged_splits(
         yield idx[train_mask], np.sort(test_idx)
 
 
-def n_cpcv_paths(n_groups: int, n_test_groups: int) -> int:
-    from math import comb
+def _check_cpcv_shape(n_groups: int, n_test_groups: int) -> None:
+    if n_test_groups < 1:
+        raise ValueError("n_test_groups must be >= 1")
+    if n_test_groups >= n_groups:
+        raise ValueError("n_test_groups must be < n_groups")
 
-    return comb(n_groups, n_test_groups)
+
+def n_cpcv_splits(n_groups: int, n_test_groups: int) -> int:
+    """Number of train/test splits CPCV yields: ``C(N, k)``.
+
+    This is how many times the model is refitted, i.e. how many items
+    :func:`combinatorial_purged_splits` yields. It is *not* the number of
+    backtest paths; see :func:`n_cpcv_paths`.
+    """
+    _check_cpcv_shape(n_groups, n_test_groups)
+    return math.comb(n_groups, n_test_groups)
+
+
+def n_cpcv_paths(n_groups: int, n_test_groups: int) -> int:
+    """Number of complete OOS backtest paths CPCV yields: ``phi = k/N * C(N, k)``.
+
+    López de Prado (2018), AFML ch. 12. Each split tests ``k`` groups, so the
+    ``C(N, k)`` splits hold ``k * C(N, k)`` group-level forecasts. A path needs
+    one forecast for each of the ``N`` groups, which gives ``k/N * C(N, k)``
+    paths -- equal to ``C(N-1, k-1)``, the number of splits each group is
+    tested in. With the defaults ``N=6, k=2`` that is 5 paths from 15 splits.
+
+    Use this, not :func:`n_cpcv_splits`, as the sample size of a "distribution
+    of OOS Sharpes". Before this was fixed the function returned ``C(N, k)``,
+    which overstated the number of paths by a factor of ``N / k``.
+    """
+    _check_cpcv_shape(n_groups, n_test_groups)
+    return math.comb(n_groups - 1, n_test_groups - 1)
 
 
 def block_sharpes(
