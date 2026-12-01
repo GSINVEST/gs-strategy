@@ -193,6 +193,8 @@ class Context:
     ledger: object = None
     graph_hash: str = ''
     backtest_key: str = ''
+    # 回測節點的輸入（例 StrategyBundle），供 ledger 記下實際用到的策略參數。
+    backtest_inputs: dict = field(default_factory=dict)
     snapshot: dict = field(default_factory=dict)
     services: dict = field(default_factory=dict)
     progress: Callable = lambda value: None
@@ -297,6 +299,7 @@ class Engine:
                     with ctx.token.lock:
                         ctx.check_cancelled()
                         ctx.backtest_key = key
+                        ctx.backtest_inputs = {p: current[s][out] for p, (s, out) in incoming[i].items()}
                         ctx.ledger.record_success(ctx.graph_hash, ctx.snapshot, result, ctx)
                         ctx.token.committed = True
                 if kind.cacheable and status == 'recomputed':
