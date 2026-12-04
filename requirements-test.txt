@@ -21,5 +21,5 @@ statsmodels>=0.14    # validation.tradability / live graph Ljung-Box, n_eff
 pyarrow>=15          # pandas parquet engine; perf frames and the lakehouse
 
 # Config + codegen.
-pyyaml>=6.0
+pyyaml>=6.0.3
 jinja2>=3.1          # quant_crawler.strategy_gen templates
