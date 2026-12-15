@@ -1,4 +1,4 @@
-# gs-strategy dry run 現況與待決事項（2026-12-15）
+# gs-strategy dry run 現況與決定（2026-12-15）
 
 ## 1. 現況（全部唯讀查得）
 
@@ -22,7 +22,7 @@
   2. `daily_pnl` 是「今天 − 模擬裡前一天」（`executor.py:215`），缺漏日的損益不出現在任何一列。三支的 daily_pnl 加總都和權益變動對不上（cubic 927,000 vs 3,861,800）。
 - 另一個資料問題：bundle 裡 TX202612 的到期日標成 11-18，與 TX202611 相同，所以換月沒觸發，−2 口一路持有到 11-18。11-18 是以收盤價計值還是最後結算價，未查證。
 
-## 3. 要你決定
+## 3. 選項（已決定，見第 4 節）
 
 | 選項 | 內容 | 需要做的事 |
 |---|---|---|
@@ -33,3 +33,13 @@
 我的建議是 C：現在跑的三支都是 blocked 的觀察用策略，前向觀察不會讓它們過閘門（閘門看的是 DSR／PBO／SPA），而維持排程本身要先解決 WSL 沒開機就漏跑、上游日更被停用兩個問題。等 vgrsi 重篩結果或新策略出現再恢復。
 
 另外不論選哪個，kevin-2 那份是否還在跑都要先確認：需要你補登 known_hosts（例如在確認指紋 `SHA256:hQX16r+XC0MjeG//91mH6Oy2wITq5U1eI3GIcb/87J0` 無誤後執行 `ssh-keyscan -t ed25519 192.168.11.57`，把輸出那行的主機欄改成 `kevin-2,192.168.11.57` 加進 known_hosts），或直接在 kevin-2 上看 `wsl -d Straty-Kevin2 -- crontab -l`。
+
+## 4. 決定（2026-12-15，使用者）
+
+**選 C：暫停到有策略過閘門。**
+
+- 現況維持：不恢復 dry run 排程，帳本保留不刪、不寫任何事件（dry run CLI 沒有手動 pause 指令，只有自動 PAUSED 與人工 resume；不為此直接改帳本）。
+- **恢復條件**：`log/promotions.jsonl` 中出現任一台指期策略最新事件為 `screened` 且 verdict = `eligible`，或該策略已 `promoted`。觀察用（blocked／conditional）的 observing tier 不因此恢復。
+- 恢復前要先處理：補上 dry run 排程與停擺告警（2 個交易日沒有新列就通知）；查明並處理 `gs-zipline-tej-bundle-daily` 為何是 Disabled；修 `executor.py:215`、`:223-224` 的兩個紀錄 bug 與 TX202612 到期日。
+- `tquant_future` bundle 日更屬於資料底座（M-data-backbone），不在這次暫停範圍；是否重新開啟另案決定。
+- kevin-2 上的另一份是否還在跑仍待查；若還在跑，依本決定應一併停止。
