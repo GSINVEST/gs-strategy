@@ -1,11 +1,13 @@
 # gs-strategy dry run 現況與決定（2026-12-15）
 
+> **狀態：暫停（2026-12-15 使用者決定）。** 恢復條件：至少一支策略過晉升閘門（最新判定非 blocked）。
+
 ## 1. 現況（全部唯讀查得）
 
 | 項目 | 結果 | 出處 |
 |---|---|---|
 | 本機 WSL 帳本 | 三支策略各 13 個 session（2026-11-02～11-18），其中 6 個 MISSING、7 個 OK；最後一個交易日 11-18 | `~/.local/share/gs-dryrun/dry_ledger.sqlite` 表 `dry_daily` |
-| 排程 | WSL crontab 只剩 gs-claude-config night-shift 一條，沒有 dry run 排程 | `crontab -l` |
+| 排程 | WSL crontab 有兩條：gs-claude-config night-shift（每天 00:00，對 targets.conf 內的 repo 跑 /safe-yolo，gs-strategy 在清單內）與 gs-strategy `daily_refresh.sh`（每天 06:30，爬蟲與策略產生，腳本內沒有 dry run 步驟）。沒有 dry run 排程；Windows 排程也沒有 dry run 項目（`gs-strategy-graph-ui` 為 Disabled）；systemd user timer 只有 launchpadlib 清快取 | `crontab -l`、`grep dryrun scripts/daily_refresh.sh`、`Get-ScheduledTask`、`systemctl --user list-timers` |
 | 上游資料 | `tquant_future` 日更排程 `gs-zipline-tej-bundle-daily` 目前 **Disabled**，最後一次執行 2026-11-18 18:00、結果 0；bundle 最後一次 ingest 目錄是 `2026-11-18T10;00;08` | `Get-ScheduledTask`、`~/.zipline/data/tquant_future` |
 | 先前停擺 | 11-17 三支都因 `CONSECUTIVE_MISSING 3` 自動 PAUSED；11-19 由 Kevin 手動 RESUMED（理由：WSL 未開機導致 cron 漏跑） | 帳本 `dry_events` |
 | kevin-2 上的另一份 | **待查**。SSH 失敗訊息是 `Host key verification failed`：主機回的 ED25519 指紋 `SHA256:hQX16r…87J0` 與 known_hosts 裡 `192.168.11.57` 的登記相符，但沒有以主機名 `kevin-2` 登記（Tailscale 位址 100.85.98.99 也沒登記）。補登 known_hosts 屬於安全設定，沒有代做 | `ssh -vv kevin-2` |
@@ -39,7 +41,12 @@
 **選 C：暫停到有策略過閘門。**
 
 - 現況維持：不恢復 dry run 排程，帳本保留不刪、不寫任何事件（dry run CLI 沒有手動 pause 指令，只有自動 PAUSED 與人工 resume；不為此直接改帳本）。
-- **恢復條件**：`log/promotions.jsonl` 中出現任一台指期策略最新事件為 `screened` 且 verdict = `eligible`，或該策略已 `promoted`。觀察用（blocked／conditional）的 observing tier 不因此恢復。
-- 恢復前要先處理：補上 dry run 排程與停擺告警（2 個交易日沒有新列就通知）；查明並處理 `gs-zipline-tej-bundle-daily` 為何是 Disabled；修 `executor.py:215`、`:223-224` 的兩個紀錄 bug 與 TX202612 到期日。
+- **恢復條件**：至少一支策略過晉升閘門，即 `log/promotions.jsonl` 中該策略最新判定**非 blocked**（`eligible`，或 `conditional`；依規格 `conditional` 晉升須附簽註）。
+- **恢復前必須先修的三個問題**：
+  1. `strategies/_common/dryrun/executor.py:223-224`：補跑時跳過日（MISSING session）的成交沒有寫進 `dry_fills`。
+  2. `strategies/_common/dryrun/executor.py:215`：`daily_pnl` 只算「今天 − 模擬裡前一天」，缺漏日的損益沒有入帳。
+  3. bundle 中 TX202612 的到期日標成 2026-11-18（與 TX202611 相同），導致沒有換月。
+- 恢復時另需：補上 dry run 排程與停擺告警（2 個交易日沒有新列就通知）；查明 `gs-zipline-tej-bundle-daily` 為何是 Disabled。
+- 自動重啟風險：目前沒有任何會自動跑 dry run 的排程。唯一的間接風險是 night-shift 的 /safe-yolo 會在 gs-strategy 裡無人值守工作；本次只回報、未改 crontab。
 - `tquant_future` bundle 日更屬於資料底座（M-data-backbone），不在這次暫停範圍；是否重新開啟另案決定。
-- kevin-2 上的另一份是否還在跑仍待查；若還在跑，依本決定應一併停止。
+- kevin-2 上的另一份是否還在跑：**待查**（SSH 不通，未補登 known_hosts）；若還在跑，依本決定應一併停止。
